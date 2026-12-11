@@ -1,116 +1,134 @@
-// baud generator
+module baud_rate_generator(pclk,preset_n,spi_mode,spiswai,sppr,spr,cpol,cpha,ss,sclk,miso_rcv_pos,miso_rcv_neg,mosi_snd_pos,mosi_snd_neg,baud_rate_divisor);
 
-module baud_generator(
-		input PCLK,PRESET_n,spiswai,cpol,cphase,ss,
-		input [2:0] sppr,spr,
-		input [1:0] spi_mode,
-		output reg sclk,miso_receive_sclk_pos,miso_receive_sclk_neg,mosi_send_sclk_pos,mosi_send_sclk_neg,
-		output [11:0] baudratedivisior);
-		
-	parameter RUN = 2'b00,
-				WAIT = 2'b01,
-				STOP = 2'b10;
-				
-	reg [11:0] count;
+	// input declaration
+	input pclk,preset_n,ss,spiswai,cpol,cpha;
+	input [1:0]spi_mode;
+	input [2:0]sppr,spr;
+	
+	// output declaration 
+	output reg sclk,miso_rcv_pos,miso_rcv_neg,mosi_snd_pos,mosi_snd_neg;
+	output [11:0]baud_rate_divisor;
+	
+	// idle state sclk and count for sclk postive cycle and negative cycle 
 	wire pre_sclk;
+	reg [11:0]count;
 	
-	assign baudratedivisior = (sppr + 1) * 2**(spr +1);
-	assign pre_sclk = cpol ? 1'b1 : 1'b0 ;
+	// generating inital state of sclk
+	//default making cpol value 1 for making  idle state of sclk is high.
+	assign pre_sclk=(cpol==1'b1);
 	
+	//baud_rate_divisor formula =(sppr+1)*2^(spr+1)
+	// max value is sppr=111 ;spr=111 ; baud_rate divisor max=2048(12 bits)
+	assign baud_rate_divisor=(sppr+1)*2**(spr+1);
 	
-	always@(posedge PCLK or negedge PRESET_n)
-		begin
-			if(!PRESET_n)
-				begin
-					count<=12'b0;
-					sclk<=pre_sclk;
-				end
-			else if((~ss) &&(spi_mode==RUN ||(spi_mode==WAIT &&(~spiswai))))
-				begin
-					if(count==(baudratedivisior/2-1'b1))
-						begin
-							count<=12'b0;
-							sclk<=~sclk;
-						end
-					else
-						count<=count+1'b1;
-				end
-			else
-				begin
-					sclk<=pre_sclk;
-					count<=12'b0;
-				end
-		end
-	
-	
-	always@(posedge PCLK or negedge PRESET_n)
-		begin
-			if(!PRESET_n)
-			begin
-				miso_receive_sclk_neg <= 1'b0;
-				miso_receive_sclk_pos <= 1'b0;
-			end
-			
-			else if ((!cpol && cphase) || (cpol && !cphase))
-			begin
-				if(sclk)
-				begin
-					if(count == ((baudratedivisior/2) - 1'b1))
-						miso_receive_sclk_neg <= 1'b1;
-					else
-						miso_receive_sclk_neg <= 1'b0;
-				end
-				
-				else 
-				miso_receive_sclk_neg <= 1'b0;
-			end
-			
-			else if ((!cpol && !cphase) || (cpol && cphase))
-			begin 
-				if(!sclk)
-				begin
-					if(count == ((baudratedivisior/2) - 1'b1))
-					miso_receive_sclk_pos <= 1'b1;
-					else
-					miso_receive_sclk_pos <= 1'b0;
-				end
-				else
-						miso_receive_sclk_pos<=1'b0;
-				
-			end
-		end
-			
-	//logic for miso_send_sclk_neg and miso_send_sclk_pos
-	always@(posedge PCLK or negedge PRESET_n)
+	// generating sclk 
+	// sclk=pclk/baud_rate_divisor
+	always@(posedge pclk or negedge preset_n)
 	begin
-		if(!PRESET_n)
-			begin
-				mosi_send_sclk_pos<=1'b0;
-				mosi_send_sclk_neg<=1'b0;
+		if(!preset_n)
+			begin 
+				sclk<=pre_sclk;
+				count<=12'b0;
 			end
-		else
+		else 
 			begin
-				if((!cphase && cpol)||(cphase && ~cpol))
+				if(!ss && !spiswai && ((spi_mode==2'b00) || (spi_mode==2'b01)))
+					begin
+						if(count==(baud_rate_divisor/2)-1'b1)
+							begin
+								sclk<=~sclk;
+								count<=12'b0;
+							end
+						else
+							begin
+								count<=count+1'b1;
+							end
+					end
+				else 
+					begin
+						sclk<=pre_sclk;
+						count<=12'b0;
+					end	
+			end
+	end
+	
+	// generation of miso flags 
+	// miso_rcv_pos and miso_rcv_neg logic generation logic this flags are occuring based upon cpol and cpha (occurs at same edge of sclk)
+	always@(posedge pclk or negedge preset_n)
+	begin
+		if(!preset_n)
+			begin
+				miso_rcv_pos<=1'b0;
+				miso_rcv_neg<=1'b0;
+			end
+		else 
+			begin 
+				if((!cpol&&cpha)||(cpol&&!cpha)) // for miso_recieve_negedge_flag
 					begin
 						if(sclk)
-							if(count==(baudratedivisior/2-2'b10))
-							mosi_send_sclk_neg<=1'b1;
-							else
-							mosi_send_sclk_neg<=1'b0;
-						else
-						mosi_send_sclk_neg<=1'b0;
+							begin
+								if(count==((baud_rate_divisor/2)-1)) begin
+									miso_rcv_neg<=1'b1;
+									end
+								else begin
+									miso_rcv_neg<=1'b0;
+									end
+							end
+						else begin
+								miso_rcv_neg<=1'b0;
+							end
 					end
-				else
-					begin
-						if(~sclk)
-							if(count==(baudratedivisior/2-2'b10))
-								mosi_send_sclk_pos<=1'b1;
-							else
-								mosi_send_sclk_pos<=1'b0;
-						else
-						mosi_send_sclk_pos<=1'b0;
+				else // for miso_recieve_posedge flag
+					begin 
+						if(!sclk)
+							begin
+								if(count==(baud_rate_divisor/2)-1)
+									miso_rcv_pos<=1'b1;
+								else 
+									miso_rcv_pos<=1'b0;
+							end
+						else 
+								miso_rcv_pos<=1'b0;
 					end
 			end
 	end
 	
-	endmodule
+	// generatings mosi flags 
+	//mosi_snd_neg and mosi_snd_pos flags generated based on cpol and cpha logic (same as miso but one clk before sclk)
+	always@(posedge pclk or negedge preset_n)
+		begin 
+			if(!preset_n)
+				begin 
+					mosi_snd_pos<=1'b0;
+					mosi_snd_neg<=1'b0;
+				end
+			else
+				begin 
+					if((!cpol&&cpha)||(cpol&&!cpha)) // for mosi_send_negedge flags 
+						begin 
+							if(sclk)
+								begin
+									if(count==(baud_rate_divisor/2)-2)
+										mosi_snd_neg<=1'b1;
+									else
+										mosi_snd_neg<=1'b0;
+								end
+							else 
+								mosi_snd_neg<=1'b0;
+						end
+					else 
+						begin 
+							if(!sclk)
+								begin
+									if(count==(baud_rate_divisor/2)-2)
+										mosi_snd_pos<=1'b1;
+									else
+										mosi_snd_pos<=1'b0;
+								end
+							else 
+								mosi_snd_pos<=1'b0;
+						end
+				end
+		end
+		
+endmodule							

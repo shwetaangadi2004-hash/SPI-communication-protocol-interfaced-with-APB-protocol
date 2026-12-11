@@ -1,83 +1,57 @@
-module baud_generator_tb;
-
-		reg PCLK,PRESET_n,spiswai,cpol,cphase,ss;
-		reg [2:0] sppr,spr;
-		reg [1:0] spi_mode;
-		wire sclk,miso_receive_sclk_pos,miso_receive_sclk_neg,mosi_send_sclk_pos,mosi_send_sclk_neg;
-		wire [11:0] baudratedivisior;
-
-baud_generator dut (                    .PCLK(PCLK),
-                                        .PRESET_n(PRESET_n),
-						.spiswai(spiswai),
-						.cpol(cpol),
-						.cphase(cphase),
-                                        .ss(ss),
-						.sppr(sppr),
-						.spr(spr),
-						.spi_mode(spi_mode),
-						.sclk(sclk),
-						.miso_receive_sclk_pos(miso_receive_sclk_pos),
-						.miso_receive_sclk_neg(miso_receive_sclk_neg),
-						.mosi_send_sclk_pos(mosi_send_sclk_pos),
-						.mosi_send_sclk_neg(mosi_send_sclk_neg),
-						.baudratedivisior(baudratedivisior));
-						
-//generate PCLK
-initial 
-	begin
-		PCLK = 1'b0;
-		forever #5 PCLK = ~PCLK;
-	end
-	
-//set PRESET_n
-task reset;
-	begin	
-		@(negedge PCLK)
-		PRESET_n = 1'b0;
-		@(negedge PCLK)
-		PRESET_n = 1'b1;
-	end
-endtask
-
-//initialize the input signals
-task initialize;
-	begin
-		PCLK = 1'b0;
-		PRESET_n = 1'b0;
-		spi_mode = 2'b00;
-		spr = 3'b000;
-		sppr = 3'b000;
-		spiswai = 1'b0;
-		cpol = 1'b0;
-		cphase = 1'b0;
-		ss = 1'b1;
-	end
-endtask
-
-//generate the stimulus
-task stimulus(input [2:0]i, input [2:0]j, input x,y);
-	begin
-		spi_mode = 2'b01;
-		spr = i;
-		sppr = j;
-		spiswai = 1'b0;
-		cpol = x;
-		cphase = y;
-		ss = 1'b0;
-	end
-endtask
-
-//call the task
-initial 
-	begin
-		initialize;
-		reset;
-		stimulus (3'b001,3'b001,1,1);
-		#200;
-		stimulus (3'b001,3'b001,0,1);
-		#200;
-		spiswai=1'b1;
-        #4000;
-        $finish();
-	end
-endmodule
+module baud_rate_generator_tb;
+	reg pclk,preset_n,ss,spiswai,cpol,cpha;
+	reg [1:0]spi_mode;
+	reg [2:0]sppr,spr;
+	wire sclk,miso_rcv_pos,miso_rcv_neg,mosi_snd_pos,mosi_snd_neg;
+	wire [11:0]baud_rate_divisor;
+	// module instantiation
+	baud_rate_generator dut (pclk,preset_n,spi_mode,spiswai,sppr,spr,cpol,cpha,ss,sclk,miso_rcv_pos,miso_rcv_neg,mosi_snd_pos,mosi_snd_neg,baud_rate_divisor);
+	// clock generation 
+	initial 
+		begin 
+			pclk=1'b1;
+			forever #5 pclk=~pclk;
+		end
+	// task reset
+	task reset;
+		begin
+			@(negedge pclk) preset_n=1'b0;
+			@(negedge pclk) preset_n=1'b1;
+		end
+	endtask
+	// task initialization 
+	task initialise;
+		begin
+			pclk=1'b0;
+			preset_n=1'b1;
+			cpol=1'b0;
+			cpha=1'b1;
+			ss=1'b1;
+			spi_mode=2'b00;
+			spiswai=1'b0;
+			sppr=3'b0;
+			spr=3'b0;
+		end
+	endtask
+	// driving stimulus 
+	task stimulus(input [2:0]i,j);
+		begin 
+			sppr=i;
+			spr=j;
+			ss=1'b0;
+			spiswai=1'b0;
+			cpha=1'b1;
+			cpol=1'b1;
+		end
+	endtask 
+	// stimuls generation 
+	initial 
+		begin 
+			initialise;
+			reset;
+			stimulus(3'b001,3'b001);
+			#300;
+			stimulus(3'b010,3'b001);
+		end
+	initial #1000 $stop;
+endmodule 
