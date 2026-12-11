@@ -1,15 +1,20 @@
-# SPI Communication Protocol Interfaced with APB Protocol
+# SPI Communication Protocol Interfaced with APB
 
-This repository contains the RTL and testbenches for a four-block SPI/APB design.
+A Verilog implementation of an SPI controller with an APB slave interface. The design is divided into modules for APB access, baud-rate generation, serial data shifting, and slave selection, with a top-level module connecting them.
 
-## Blocks
+## Project Structure
 
-1. Baud Generator
-2. [To be added]
-3. [To be added]
-4. [To be added]
-
-## Baud Generator
-
-- RTL: `rtl/baud_generator.v`
-- Testbench: `tb/baud_generator_tb.v`
+```text
+.
+├── rtl/
+│   ├── apb_interface.v
+│   ├── baud_generator.v
+│   ├── shift_register.v
+│   ├── slave_select.v
+│   └── top_module.v
+└── tb/
+    ├── apb_interface_tb.v
+    ├── baud_generator_tb.v
+    ├── shift_register_tb.v
+    ├── slave_select_tb.v
+    └── top_module_tb.v
